@@ -1,0 +1,31 @@
+name: Level Thumbnails for Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  win64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build GD 2.2091 mod
+        id: build
+        uses: geode-sdk/build-geode-mod@dce36b35e1c3d9d8af92347760b12eba3caf4004
+        with:
+          sdk: given
+          cli: v4.0.2
+          bindings-ref: a5dce6f769ca335e5bdbfb7e04b691cafb73d46c
+          target: Win64
+          build-config: Release
+          combine: false
+      - name: Check Windows package
+        run: python tests/verify_package.py build/cdc.level_thumbnails.geode
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Level-Thumbnails-2.2091-Windows
+          path: build/cdc.level_thumbnails.geode
+          if-no-files-found: error

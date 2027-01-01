@@ -1,3 +1,10 @@
+# v2.6.2
+
+- Unofficial build from the supplied v2.6.1 sources for Geode 6.2.0.
+- Updated level hooks, practice checkpoints, pause layout, dialog input and mouse zoom.
+- Switched to the Argon 2 mod and new ImagePlus headers.
+- Migrated cache and screenshot paths to Geode 6 and kept Unicode paths intact.
+
 # v2.6.1
 - Fixed the error message for bans not showing the full message
 - Fixed Eclipse Menu integration not detecting certain mods

@@ -10,7 +10,8 @@
 #include "../utils/RenderTexture.hpp"
 #include "../utils/SubmissionNotes.hpp"
 
-#include <prevter.imageplus/include/api.hpp>
+#include <prevter.imageplus/api.hpp>
+#include <deque>
 
 using namespace geode::prelude;
 
@@ -25,8 +26,8 @@ class $modify(LTPlayLayer, PlayLayer) {
         (void) self.setHookPriority("PlayLayer::destroyPlayer", -0x600000);
     }
 
-    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
-        if (!PlayLayer::init(level, useReplay, dontCreateObjects)) {
+    $override bool init(GJGameLevel* level, bool dontCreateObjects) {
+        if (!PlayLayer::init(level, dontCreateObjects)) {
             return false;
         }
 
@@ -119,7 +120,7 @@ class $modify(ThumbnailPauseLayer, PauseLayer) {
         bool m_shownAlreadyHasPending = false;
     };
 
-    void customSetup() {
+    $override void customSetup() {
         PauseLayer::customSetup();
 
         if (!Settings::thumbnailTakingEnabled()) {
@@ -131,8 +132,9 @@ class $modify(ThumbnailPauseLayer, PauseLayer) {
             return;
         }
 
-        auto rightButtonMenu = this->getChildByID("right-button-menu");
-        if (!rightButtonMenu) {
+        // Node IDs 1.25 puts the pause controls inside the main layer.
+        auto rightButtonMenu = this->getChildByIDRecursive("right-button-menu");
+        if (!rightButtonMenu || rightButtonMenu->getChildByID("take-screenshot"_spr)) {
             return;
         }
 
@@ -221,7 +223,7 @@ class $modify(ThumbnailPauseLayer, PauseLayer) {
         }
 
         auto playLayer = PlayLayer::get();
-        if (!playLayer) {
+        if (!playLayer || !playLayer->m_level || !playLayer->m_player1 || !playLayer->m_shaderLayer) {
             return;
         }
 
@@ -290,10 +292,10 @@ class $modify(ThumbnailPauseLayer, PauseLayer) {
             }
         }
 
-        std::vector<globed::ProgressArrow*> progressArrows;
+        std::vector<std::pair<globed::ProgressArrow*, float>> progressArrows;
         for (auto child : playLayer->getChildrenExt()) {
             if (auto arrow = typeinfo_cast<globed::ProgressArrow*>(child)) {
-                progressArrows.push_back(arrow);
+                progressArrows.emplace_back(arrow, arrow->getScale());
                 arrow->setScale(0.f);
             }
         }
@@ -307,32 +309,26 @@ class $modify(ThumbnailPauseLayer, PauseLayer) {
         HIDE_NODE2(playLayer->m_infoLabel);
 
         // hide respawn circles
-        std::vector<HideCircleWave> hideCircleNodes;
+        std::deque<HideCircleWave> hideCircleNodes;
         for (auto circle : playLayer->m_circleWaveArray->asExt<CCCircleWave*>()) {
             if (circle->m_target == playLayer->m_player1 || circle->m_target == playLayer->m_player2) {
                 hideCircleNodes.emplace_back(circle);
             }
         }
 
-        // hide practice checkpoints
-        std::vector<HideGameObject> hideGameObjects;
-        if (playLayer->m_isPracticeMode) {
-            if (auto current = playLayer->m_currentCheckpoint) {
-                if (auto obj = current->m_physicalCheckpointObject) {
-                    hideGameObjects.emplace_back(obj);
-                }
-            }
-
+        // In 2.2091 the last checkpoint is already part of m_checkpointArray.
+        // Keep the visibility guards in stable storage for the whole capture.
+        std::deque<HideGameObject> hideGameObjects;
+        if (playLayer->m_isPracticeMode && playLayer->m_checkpointArray) {
             for (auto checkpoint : playLayer->m_checkpointArray->asExt<CheckpointObject*>()) {
-                if (checkpoint == playLayer->m_currentCheckpoint) continue;
-                if (auto obj = checkpoint->m_physicalCheckpointObject) {
-                    hideGameObjects.emplace_back(obj);
+                if (checkpoint && checkpoint->m_physicalCheckpointObject) {
+                    hideGameObjects.emplace_back(checkpoint->m_physicalCheckpointObject);
                 }
             }
         }
 
         // explode player particles
-        std::vector<HideNode> hideNodes;
+        std::deque<HideNode> hideNodes;
         for (auto obj : playLayer->m_objectLayer->getChildrenExt()) {
             if (typeinfo_cast<ExplodeItemNode*>(obj)) {
                 hideNodes.emplace_back(obj);
@@ -388,6 +384,7 @@ class $modify(ThumbnailPauseLayer, PauseLayer) {
         bool pixelateHardEdges = false;
         {
             auto oldWinSize = CCDirector::get()->getWinSize();
+            auto oldLayerSize = playLayer->getContentSize();
 
             RenderTexture rt(1920, 1080);
             rt.begin();
@@ -410,7 +407,7 @@ class $modify(ThumbnailPauseLayer, PauseLayer) {
                 playLayer->m_groundLayer2->updateGround01Color(g01);
                 if (playLayer->m_groundLayer->m_ground2Sprite) {
                     auto g02 = playLayer->m_effectManager->activeColorForIndex(1009);
-                    playLayer->m_groundLayer2->updateGround02Color(g02);
+                    playLayer->m_groundLayer->updateGround02Color(g02);
                     playLayer->m_groundLayer2->updateGround02Color(g02);
                 }
 
@@ -460,7 +457,7 @@ class $modify(ThumbnailPauseLayer, PauseLayer) {
                 playLayer->m_groundLayer->updateGroundWidth(true);
                 playLayer->m_groundLayer2->updateGroundWidth(true);
 
-                playLayer->setContentSize(newWinSize);
+                playLayer->setContentSize(oldLayerSize);
             }
 
             data = rt.getData();
@@ -483,8 +480,8 @@ class $modify(ThumbnailPauseLayer, PauseLayer) {
             playLayer->m_uiTriggerUI->setPosition(*oldUILayerPos);
         }
 
-        for (auto arrow : progressArrows) {
-            arrow->setScale(1.f);
+        for (auto [arrow, scale] : progressArrows) {
+            arrow->setScale(scale);
         }
 
         if (!data) {
@@ -505,7 +502,11 @@ class $modify(ThumbnailPauseLayer, PauseLayer) {
             return;
         }
 
-        ThumbnailPopup::create(levelID, string::pathToString(saveDir), notes::buildSubmissionNote())->show();
+        if (auto popup = ThumbnailPopup::create(levelID, std::move(saveDir), notes::buildSubmissionNote())) {
+            popup->show();
+        } else {
+            FLAlertLayer::create("Screenshot Error", "Could not open the saved thumbnail preview.", "OK")->show();
+        }
     }
 
     static void GLScalef(float x, float y, float z) {

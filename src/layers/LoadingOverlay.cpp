@@ -27,7 +27,6 @@ void LoadingOverlay::changeStatus(const char *status) {
     } else {
         if (loadingTextLabel) {
             loadingTextLabel->removeFromParent();
-            loadingTextLabel->release();
             loadingTextLabel = nullptr;
             loadingCircle->setScale(1.f);
             loadingCircle->setPosition({0, 0});

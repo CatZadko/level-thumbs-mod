@@ -4,7 +4,7 @@
 #include <Geode/Result.hpp>
 #include <matjson.hpp>
 #include <string>
-#include <argon/argon.hpp>
+#include <dankmeme.argon/argon.hpp>
 #include <Geode/modify/AccountHelpLayer.hpp>
 #include <Geode/ui/Notification.hpp>
 #include <Geode/utils/web.hpp>
@@ -13,7 +13,7 @@
 using namespace geode::prelude;
 
 bool AuthManager::isLoggedIn() {
-    return Mod::get()->hasSavedValue("token");
+    return !getToken().empty();
 }
 
 ThumbnailRole getRoleByName(std::string_view role) {
@@ -76,7 +76,7 @@ static std::string getErrorMessage(web::WebResponse const& res) {
     return buf.str();
 }
 
-AuthManager::UploadFuture AuthManager::uploadThumbnail(std::filesystem::path filename, int levelID, std::string note, Function<void(ZStringView)> onProgress) {
+AuthManager::UploadFuture AuthManager::uploadThumbnail(asp::fs::Path filename, int levelID, std::string note, Function<void(ZStringView)> onProgress) {
     if (onProgress) onProgress("Logging in...");
 
     if (!this->isLoggedIn()) {
@@ -88,7 +88,7 @@ AuthManager::UploadFuture AuthManager::uploadThumbnail(std::filesystem::path fil
             return argon::getGameAccountData();
         });
 
-        if (!data->valid()) {
+        if (!data || !data->valid()) {
             co_return Err("Invalid account data");
         }
 
@@ -180,7 +180,8 @@ void AuthManager::initialSync() {
         [this](web::WebResponse res) {
             if (!res.ok()) return;
 
-            for (auto& [key, value] : res.json().unwrapOrDefault()["data"]) {
+            auto json = res.json().unwrapOrDefault();
+            for (auto& [key, value] : json["data"]) {
                 auto role = getRoleByName(key);
                 if (role == ThumbnailRole::NONE) continue;
 
@@ -230,6 +231,7 @@ void AuthManager::initialSync() {
             auto json = std::move(jsonRes).unwrap();
             auto const& data = json["data"];
 
+            if (!data["gd_base"].isString()) return;
             m_serverMetadata = ServerMetadata{
                 .gdBaseUrl = data["gd_base"].asString().unwrapOrDefault(),
                 .argonBaseUrl = data["argon_host"].asString().unwrapOrDefault(),
@@ -323,41 +325,38 @@ Result<> AuthManager::validateModCompats() const {
 }
 
 AuthManager::LoginFuture AuthManager::login() {
-    if (GJAccountManager::get()->m_accountID == 0) {
-        co_return Err("Not logged into Geometry Dash account!");
-    }
-
+    // Read GD objects on the main thread. The coroutine may resume on a worker.
     auto data = co_await async::waitForMainThread<argon::AccountData>([] {
         return argon::getGameAccountData();
     });
-
-    if (!data->valid()) {
-        co_return Err("Argon authentication failed: <cr>invalid game data</r>");
+    if (!data || !data->valid()) {
+        co_return Err("Please log in to your Geometry Dash account first.");
     }
 
-    if (m_serverMetadata.has_value()) {
-        if (data->serverUrl != m_serverMetadata->gdBaseUrl) {
-            co_return Err("Incompatible Geometry Dash server URL: <cr>{}</c> (expected <cy>{}</c>)", data->serverUrl, m_serverMetadata->gdBaseUrl);
+    // Argon 2 uses a per-request account snapshot. Keep the options alive
+    // through the await without storing account credentials in global state.
+    auto request = argon::g_overrides;
+    request.account = std::move(data);
+    auto const& account = *request.account;
+    if (m_serverMetadata) {
+        if (account.serverUrl != m_serverMetadata->gdBaseUrl) {
+            co_return Err("Incompatible Geometry Dash server URL: <cr>{}</c> (expected <cy>{}</c>)", account.serverUrl, m_serverMetadata->gdBaseUrl);
         }
-
-        GEODE_CO_UNWRAP(argon::setServerUrl(m_serverMetadata->argonBaseUrl));
+        if (!m_serverMetadata->argonBaseUrl.empty()) {
+            request.serverUrl = m_serverMetadata->argonBaseUrl;
+        }
     }
-
-    auto argonRes = co_await argon::startAuth(data.value());
+    auto argonRes = co_await argon::startAuth(argon::AuthOptions{ ._overrides = request });
     if (!argonRes) {
-        co_return Err(fmt::format("Argon auth error: {}", argonRes.unwrapErr()));
+        co_return Err("Argon auth error: {}", argonRes.unwrapErr());
     }
-
-    auto accID = GJAccountManager::get()->m_accountID;
-    auto userID = GameManager::get()->m_playerUserID.value();
-    std::string username = GJAccountManager::get()->m_username;
 
     auto token = std::move(argonRes).unwrap();
     web::WebResponse res = co_await web::WebRequest()
         .bodyJSON(matjson::makeObject({
-            {"account_id", accID},
-            {"user_id", userID},
-            {"username", std::move(username)},
+            {"account_id", account.accountId},
+            {"user_id", account.userId},
+            {"username", account.username},
             {"argon_token", std::move(token)}
         }))
         .userAgent(USER_AGENT)
@@ -368,9 +367,9 @@ AuthManager::LoginFuture AuthManager::login() {
         co_return Err(getErrorMessage(res));
     }
 
-    Mod::get()->setSavedValue<std::string>(
-        "token", res.json().unwrapOrDefault()["token"].asString().unwrapOrDefault()
-    );
+    auto session = res.json().unwrapOrDefault()["token"].asString().unwrapOrDefault();
+    if (session.empty()) co_return Err("The thumbnail server did not return a session.");
+    Mod::get()->setSavedValue<std::string>("token", std::move(session));
 
     co_return Ok("Logged in <cg>successfully</c>!");
 }

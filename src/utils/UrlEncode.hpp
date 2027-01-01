@@ -10,7 +10,7 @@ inline void hexAppend(auto& buf, unsigned char c) {
 // Encodes a url param
 inline void urlEncodeAppend(auto& buf, std::string_view input) {
     for (char c : input) {
-        if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
+        if (std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_' || c == '.' || c == '~') {
             buf.append(c);
         } else {
             buf.append('%');

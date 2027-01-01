@@ -33,7 +33,7 @@ protected:
     Ref<CCTexture2D> m_swappedTexture = nullptr;
     CCLabelBMFont* m_theFunny = nullptr;
 
-    std::string m_previewFileName;
+    asp::fs::Path m_previewFileName;
     std::string m_submissionNote;
     std::string m_extraNote;
 
@@ -55,9 +55,9 @@ protected:
     void ccTouchMoved(cocos2d::CCTouch* pTouch, cocos2d::CCEvent* event) override;
     void ccTouchEnded(cocos2d::CCTouch* pTouch, cocos2d::CCEvent* event) override;
 
-    void scrollWheel(float y, float x) override;
+    bool scrollWheel(float y, float x) override;
 
 public:
     static ThumbnailPopup* create(int id, bool screenshotPreview = false);
-    static ThumbnailPopup* create(int id, std::string filename, std::string note = "");
+    static ThumbnailPopup* create(int id, asp::fs::Path filename, std::string note);
 };

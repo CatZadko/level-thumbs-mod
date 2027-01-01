@@ -191,7 +191,7 @@ class $modify(ThumbnailLevelInfoLayer, LevelInfoLayer) {
 
             auto blurH = getOrCreateShader("blur-horizontal"_spr, vertexShader, fragmentShaderHorizontal);
             auto blurV = getOrCreateShader("blur-vertical"_spr, vertexShader, fragmentShaderVertical);
-            if (!blurH || !blurV) {
+            if (!rtA || !rtB || !blurH || !blurV) {
                 this->addChild(sprite, bg ? bg->getZOrder() : -1);
                 fields->m_background = sprite;
                 return;
@@ -239,7 +239,7 @@ class $modify(ThumbnailLevelInfoLayer, LevelInfoLayer) {
             return false;
         }
 
-        if (auto menu = getChildByID("left-side-menu")) {
+        if (auto menu = getChildByIDRecursive("left-side-menu")) {
             if (Settings::showThumbnailButton()) {
                 auto sprite = CCSprite::createWithSpriteFrameName("thumbnailButton.png"_spr);
                 auto button = CCMenuItemExt::createSpriteExtra(sprite,[this](CCObject* sender){
@@ -256,10 +256,10 @@ class $modify(ThumbnailLevelInfoLayer, LevelInfoLayer) {
             return true;
         }
 
-        auto bgQuality = Settings::backgroundQuality();
+        auto bgQuality = Settings::isBackgroundBlurred() ? ThumbnailManager::Quality::Small : Settings::backgroundQuality();
         auto levelID = level->m_levelID.value();
 
-        bool fetchBigger = !Settings::isBackgroundBlurred() && bgQuality != ThumbnailManager::Quality::Small;
+        bool fetchBigger = bgQuality != ThumbnailManager::Quality::Small;
         bool hasSmall = ThumbnailManager::get().getCacheState(levelID, ThumbnailManager::Quality::Small) != ThumbnailManager::CacheState::NotCached;
 
         // check if we already have a small thumbnail to show

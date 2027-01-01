@@ -8,22 +8,22 @@
 
 using namespace geode::prelude;
 
-enum class MyCustomEnum {
+enum class ModActionsValue {
     ValidEnumValue,
     OtherValidEnumValue,
 };
 
 template <>
-struct matjson::Serialize<MyCustomEnum> {
-    static Result<MyCustomEnum> fromJson(const Value& value) {
-        return Ok(MyCustomEnum{});
+struct matjson::Serialize<ModActionsValue> {
+    static Result<ModActionsValue> fromJson(const Value& value) {
+        return Ok(ModActionsValue{});
     }
-    static Value toJson(const MyCustomEnum& user) {
+    static Value toJson(const ModActionsValue& user) {
         return makeObject({});
     }
 };
 
-class ModActionSetting : public SettingBaseValueV3<MyCustomEnum> {
+class ModActionSetting : public SettingBaseValueV3<ModActionsValue> {
 protected:
     bool m_splorgy = false;
 
@@ -45,7 +45,7 @@ public:
 };
 
 template <>
-struct geode::SettingTypeForValueType<MyCustomEnum> {
+struct geode::SettingTypeForValueType<ModActionsValue> {
     using SettingType = ModActionSetting;
 };
 

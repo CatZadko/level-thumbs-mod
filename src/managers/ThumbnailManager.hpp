@@ -1,5 +1,6 @@
 #pragma once
 #include <shared_mutex>
+#include <asp/fs/Path.hpp>
 #include <Geode/Geode.hpp>
 
 #define USER_AGENT "LevelThumbnails/" GEODE_PLATFORM_NAME "/" MOD_VERSION
@@ -40,10 +41,10 @@ public:
     CacheState getCacheState(int32_t levelID, Quality quality = Quality::High);
 
     static std::string getThumbnailUrl(int32_t levelID, Quality quality = Quality::High);
-    static std::filesystem::path getThumbnailPath(int32_t levelID, Quality quality = Quality::High);
-    static std::filesystem::path getThumbnailPath(std::string_view api, int32_t levelID, Quality quality);
+    static asp::fs::Path getThumbnailPath(int32_t levelID, Quality quality = Quality::High);
+    static asp::fs::Path getThumbnailPath(std::string_view api, int32_t levelID, Quality quality);
 
-    static std::filesystem::path const& getCacheDirectory();
+    static asp::fs::Path getCacheDirectory();
 
     void cleanupFileCacheEntry(int32_t levelID, Quality quality);
 
@@ -57,7 +58,7 @@ private:
     using DecodeResult = geode::Result<cocos2d::CCImage*>;
 
     geode::Result<cocos2d::CCImage*> readImageFromFile(int32_t levelID, Quality quality);
-    static cocos2d::CCImage* decodeImage(std::vector<uint8_t> data);
+    static cocos2d::CCImage* decodeImage(std::vector<uint8_t>& data);
 
     void createTexture(
         cocos2d::CCImage* img,
@@ -65,7 +66,6 @@ private:
         arc::oneshot::Sender<geode::Result<geode::Ref<cocos2d::CCTexture2D>>> tx
     );
 
-    void touch(std::string_view key, bool fileCache = false);
     void evictIfNeeded();
     void evictDiskCache();
 

@@ -37,6 +37,7 @@ class $modify(ProfilePageHook,ProfilePage) {
         badgeButton->setID("levelthumbs-badge"_spr);
         
         auto usernameMenu = this->getChildByIDRecursive("username-menu");
+        if (!usernameMenu) return;
         usernameMenu->addChild(badgeButton);
         usernameMenu->updateLayout();
     }

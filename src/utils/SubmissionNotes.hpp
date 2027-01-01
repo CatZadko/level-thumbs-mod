@@ -21,7 +21,7 @@ namespace notes {
         if (level->m_autoLevel) return 1; // Auto
         auto diff = level->m_difficulty;
 
-        if (level->m_ratingsSum != 0)
+        if (level->m_ratingsSum != 0 && level->m_ratings != 0)
             diff = static_cast<GJDifficulty>(level->m_ratingsSum / level->m_ratings);
 
         if (level->m_demon > 0) {

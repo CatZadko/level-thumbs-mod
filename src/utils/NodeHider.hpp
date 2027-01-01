@@ -35,12 +35,13 @@ struct HideGameObject {
     // no idea if we need all of these, but it seems to work
     bool disabled, invisible, visible, hide;
     uint8_t opacity;
+    CCPoint position;
 
     HideGameObject(GameObject* node)
         : node(node),
           disabled(node->m_isDisabled2), invisible(node->m_isInvisible),
           visible(node->isVisible()), hide(node->m_isHide),
-          opacity(node->getOpacity())
+          opacity(node->getOpacity()), position(node->getPosition())
     {
         node->m_isDisabled2 = true;
         node->m_isInvisible = true;
@@ -51,6 +52,7 @@ struct HideGameObject {
     }
 
     ~HideGameObject() {
+        node->setPosition(position);
         node->m_isDisabled2 = disabled;
         node->m_isInvisible = invisible;
         node->setVisible(visible);
@@ -62,14 +64,16 @@ struct HideGameObject {
 struct HideCircleWave {
     CCCircleWave* node;
     float opacity, opacityMod;
+    CCPoint position;
 
-    HideCircleWave(CCCircleWave* node) : node(node), opacity(node->m_opacity), opacityMod(node->m_opacityMod) {
+    HideCircleWave(CCCircleWave* node) : node(node), opacity(node->m_opacity), opacityMod(node->m_opacityMod), position(node->getPosition()) {
         node->m_opacity = 0.f;
         node->m_opacityMod = 0.f;
         node->setPosition({-1000, -1000});
     }
 
     ~HideCircleWave() {
+        node->setPosition(position);
         node->m_opacity = opacity;
         node->m_opacityMod = opacityMod;
     }

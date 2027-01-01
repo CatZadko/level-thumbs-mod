@@ -9,22 +9,22 @@
 
 using namespace geode::prelude;
 
-enum class MyCustomEnum {
+enum class AccountLinkValue {
     ValidEnumValue,
     OtherValidEnumValue,
 };
 
 template <>
-struct matjson::Serialize<MyCustomEnum> {
-    static Result<MyCustomEnum> fromJson(const Value& value) {
-        return Ok(MyCustomEnum{});
+struct matjson::Serialize<AccountLinkValue> {
+    static Result<AccountLinkValue> fromJson(const Value& value) {
+        return Ok(AccountLinkValue{});
     }
-    static Value toJson(const MyCustomEnum& user) {
+    static Value toJson(const AccountLinkValue& user) {
         return makeObject({});
     }
 };
 
-class LinkAccountSetting : public SettingBaseValueV3<MyCustomEnum> {
+class LinkAccountSetting : public SettingBaseValueV3<AccountLinkValue> {
 protected:
     bool m_splorgy = false;
 
@@ -46,7 +46,7 @@ public:
 };
 
 template <>
-struct geode::SettingTypeForValueType<MyCustomEnum> {
+struct geode::SettingTypeForValueType<AccountLinkValue> {
     using SettingType = LinkAccountSetting;
 };
 

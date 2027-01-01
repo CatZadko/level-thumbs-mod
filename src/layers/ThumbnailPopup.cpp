@@ -1,9 +1,8 @@
 #include "ThumbnailPopup.hpp"
 #include <chrono>
-#include <argon/argon.hpp>
 #include <fmt/format.h>
 #include <Geode/Geode.hpp>
-#include <Geode/cocos/textures/CCTextureCache.h>
+#include <Geode/utils/file.hpp>
 #include <Geode/ui/Button.hpp>
 #include <Geode/ui/LoadingSpinner.hpp>
 #include <Geode/ui/Popup.hpp>
@@ -26,7 +25,7 @@ void ThumbnailPopup::onOpenFolder(CCObject* sender) {
     Notification::create("Copied ID to clipboard.", nullptr)->show();
 }
 
-class EditNotePopup : public Popup, public TextInputDelegate {
+class EditNotePopup : public Popup {
 public:
     static EditNotePopup* create(std::string currentNote, Function<void(std::string)> onSubmit) {
         auto ret = new EditNotePopup();
@@ -80,7 +79,7 @@ public:
         textInput->setAnchorPoint({0.f, 0.f});
         textInput->setLabelPlaceholderColor({200, 200, 200});
         textInput->setDelegate(this);
-        textInput->addTextArea(TextArea::create("", "chatFont.fnt", 1.f, 280.f, {0.5f, 0.5f}, 20.f, true));
+        textInput->addTextArea(TextArea::create("", "chatFont.fnt", 1.f, 280.f, {0.5f, 0.5f}, 20.f, true, 0));
         m_mainLayer->addChildAtPosition(textInput, Anchor::Bottom, {0, 85});
         m_textInput = textInput;
 
@@ -129,7 +128,6 @@ void ThumbnailPopup::onEditNote(CCObject* sender) {
         [self = WeakRef(this)](std::string newNote){
             if (auto s = self.lock()) {
                 s->m_extraNote = std::move(newNote);
-                log::info("X-Submission-Note: {}m={}", s->m_submissionNote, s->m_extraNote);
             }
         }
     )->show();
@@ -174,14 +172,6 @@ void ThumbnailPopup::openDiscordServerPopup(CCObject* sender) {
     }
 }
 
-static std::filesystem::path strToPath(std::string_view str) {
-#ifdef GEODE_IS_WINDOWS
-    return string::utf8ToWide(str);
-#else
-    return std::filesystem::path(str);
-#endif
-}
-
 void ThumbnailPopup::runSubmissionLogic() {
     if (m_isReplacement && m_extraNote.empty() && !AuthManager::get().roleIsEqualOrAbove(ThumbnailRole::MODERATOR)) {
         FLAlertLayer::create(nullptr,"Error!","<cr>You must add a </c><cy>submission note</c><cr> when submitting a replacement!</c>","OK",nullptr,400)->show();
@@ -194,7 +184,7 @@ void ThumbnailPopup::runSubmissionLogic() {
     load->show();
     m_uploadListener.spawn(
         AuthManager::get().uploadThumbnail(
-            strToPath(m_previewFileName), m_levelID, fmt::format("{}m={}", m_submissionNote, noteEncodeBuffer.str()),
+            m_previewFileName, m_levelID, fmt::format("{}m={}", m_submissionNote, noteEncodeBuffer.str()),
             [load](ZStringView progress) {
                 queueInMainThread([load, progress] {
                     load->changeStatus(progress.c_str());
@@ -311,8 +301,18 @@ bool ThumbnailPopup::init(int id) {
 
         this->loadThumbnailInfo();
     } else {
-        CCTextureCache::get()->removeTextureForKey(this->m_previewFileName.c_str());
-        this->onDownloadSuccess(Ref<CCTexture2D>(CCSprite::create(this->m_previewFileName.c_str())->getTexture()));
+        // Cocos file names use the Windows code page. Read the UTF-8 path
+        // through Geode and decode the fresh image without the sprite cache.
+        auto bytes = file::readBinary(m_previewFileName);
+        if (!bytes || bytes.unwrap().empty()) return false;
+        auto& buffer = bytes.unwrap();
+        auto image = Ref<CCImage>::adopt(new CCImage());
+        if (!image->initWithImageData(buffer.data(), static_cast<int>(buffer.size()), CCImage::kFmtWebp)) {
+            return false;
+        }
+        auto texture = Ref<CCTexture2D>::adopt(new CCTexture2D());
+        if (!texture->initWithImage(image)) return false;
+        this->onDownloadSuccess(texture);
 
         auto editNoteBtn = CCMenuItemSpriteExtra::create(
             CCSprite::createWithSpriteFrameName("GJ_viewLevelsBtn_001.png"),
@@ -599,7 +599,7 @@ ThumbnailPopup* ThumbnailPopup::create(int id, bool screenshotPreview) {
     return nullptr;
 }
 
-ThumbnailPopup* ThumbnailPopup::create(int id, std::string filename, std::string note) {
+ThumbnailPopup* ThumbnailPopup::create(int id, asp::fs::Path filename, std::string note) {
     auto ret = new ThumbnailPopup();
     ret->m_previewFileName = std::move(filename);
     ret->m_submissionNote = std::move(note);
@@ -707,9 +707,9 @@ void ThumbnailPopup::ccTouchEnded(CCTouch* pTouch, CCEvent* event){
     //geode::log::info("ended");
 }
 
-void ThumbnailPopup::scrollWheel(float y, float x) {
+bool ThumbnailPopup::scrollWheel(float y, float x) {
     CCNode* thumbnail = m_thumbnail;
-    if (!thumbnail) return;
+    if (!thumbnail) return false;
 
     constexpr float zoomSpeed = 0.01f;
 
@@ -718,7 +718,7 @@ void ThumbnailPopup::scrollWheel(float y, float x) {
     newScale = clip(newScale, 0.25f, 6.f);
 
     if (std::abs(newScale - oldScale) < 0.0001f)
-        return;
+        return false;
 
     CCPoint mouseWorld = getMousePos();
     CCPoint localBefore = thumbnail->convertToNodeSpace(mouseWorld);
@@ -727,4 +727,5 @@ void ThumbnailPopup::scrollWheel(float y, float x) {
     CCPoint worldAfter = thumbnail->convertToWorldSpace(localBefore);
     CCPoint diff = mouseWorld - worldAfter;
     thumbnail->setPosition(thumbnail->getPosition() + diff);
+    return true;
 }
